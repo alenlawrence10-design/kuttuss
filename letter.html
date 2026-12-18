@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>For My Kunjipenn</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: radial-gradient(circle at 50% 38%, #1a0b1f 0%, #0b0512 56%, #030207 100%);
+    color: #fff0f5;
+    font-family: "Courier New", Courier, monospace;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  canvas#bg {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .stage {
+    position: relative;
+    z-index: 2;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: calc(24px + env(safe-area-inset-top, 0px)) 16px calc(36px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* --- HIGH-DEF MICRO-ASCII ENVELOPE --- */
+  .env-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    transition: opacity 0.9s ease, transform 0.9s ease;
+  }
+  .env-stage.hide {
+    opacity: 0;
+    transform: scale(0.95) translateY(16px);
+    pointer-events: none;
+    position: absolute;
+  }
+
+  canvas#envCanvas {
+    width: min(760px, 96vw);
+    height: min(500px, 64vw);
+    display: block;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .tap-hint {
+    font-size: 12px;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: rgba(255, 210, 226, 0.62);
+    text-shadow: 0 0 12px rgba(255, 90, 140, 0.38);
+    animation: pulseText 2.6s ease-in-out infinite;
+    user-select: none;
+  }
+  @keyframes pulseText {
+    50% { opacity: 0.95; color: rgba(255, 232, 240, 0.92); }
+  }
+
+  /* --- ASCII LETTER FRAME --- */
+  .letter-wrap {
+    width: min(740px, 100%);
+    background: rgba(12, 5, 16, 0.88);
+    border: 1px solid rgba(255, 195, 215, 0.28);
+    box-shadow: 0 26px 75px rgba(0, 0, 0, 0.78), 0 0 48px rgba(255, 85, 135, 0.10);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    padding: clamp(22px, 4.5vw, 42px) clamp(18px, 4.5vw, 44px);
+    display: none;
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  .letter-wrap.show {
+    display: block;
+    animation: fadeIn 0.9s ease forwards;
+  }
+  @keyframes fadeIn {
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .ascii-rule {
+    text-align: center;
+    font-size: clamp(10px, 2.2vw, 13px);
+    color: rgba(255, 185, 210, 0.45);
+    letter-spacing: 0.12em;
+    margin: 0 0 24px;
+    user-select: none;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .ascii-rule.bottom { margin: 28px 0 0; }
+
+  .letter-content {
+    font-size: clamp(14px, 2.2vw, 15.8px);
+    line-height: 1.9;
+    letter-spacing: 0.015em;
+    color: #fff2f6;
+    min-height: 320px;
+  }
+  .letter-content p { margin: 0 0 20px; }
+  .letter-content p.salutation {
+    font-size: clamp(17px, 3vw, 21px);
+    font-weight: bold;
+    color: #ffffff;
+    text-shadow: 0 0 16px rgba(255, 100, 145, 0.55);
+    margin-bottom: 22px;
+  }
+  .letter-content p.signoff {
+    margin-top: 28px;
+    margin-bottom: 0;
+    text-align: right;
+    color: #ffd0df;
+    font-weight: bold;
+    text-shadow: 0 0 14px rgba(255, 95, 140, 0.5);
+  }
+
+  .w {
+    display: inline;
+    transition: color 0.25s ease, text-shadow 0.25s ease;
+  }
+  .w.decoding {
+    color: #ff85ad;
+    text-shadow: 0 0 10px rgba(255, 95, 145, 0.85);
+  }
+  .w.glow {
+    color: #ffc2d6;
+    text-shadow: 0 0 12px rgba(255, 90, 140, 0.6);
+  }
+
+  .cursor {
+    display: inline-block;
+    color: #ff7aa2;
+    font-weight: bold;
+    animation: blink 0.8s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .controls {
+    margin-top: 22px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+  .ctrl-btn {
+    font: inherit;
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    color: rgba(255, 215, 228, 0.65);
+    background: rgba(255, 90, 140, 0.08);
+    border: 1px solid rgba(255, 190, 210, 0.25);
+    border-radius: 3px;
+    padding: 6px 12px;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+  }
+  .ctrl-btn:hover {
+    background: rgba(255, 90, 140, 0.24);
+    color: #fff;
+  }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+
+<main class="stage">
+  <!-- High-Def Micro-ASCII Envelope -->
+  <div class="env-stage" id="envStage">
+    <canvas id="envCanvas" role="button" tabindex="0" aria-label="Open letter"></canvas>
+    <div class="tap-hint">[ tap the wax seal to open ]</div>
+  </div>
+
+  <!-- ASCII Framed Letter -->
+  <section class="letter-wrap" id="letterWrap">
+    <div class="ascii-rule">+------------ * . ~ * ~ . * ------------+</div>
+    <div class="letter-content" id="content"></div>
+    <div class="ascii-rule bottom">+---------------------------------------+</div>
+    <div class="controls">
+      <button class="ctrl-btn" id="skipBtn">[ SKIP ]</button>
+      <button class="ctrl-btn" id="replayBtn">[ REPLAY ]</button>
+    </div>
+  </section>
+</main>
+
+<script>
+// ================= 1. AMBIENT ASCII STARS =================
+const bgC = document.getElementById('bg');
+const bgX = bgC.getContext('2d');
+let BW = 0, BH = 0, BDPR = 1;
+
+function resizeBg() {
+  BDPR = Math.min(window.devicePixelRatio || 1, 2);
+  BW = innerWidth; BH = innerHeight;
+  bgC.width = BW * BDPR; bgC.height = BH * BDPR;
+  bgX.setTransform(BDPR, 0, 0, BDPR, 0, 0);
+}
+addEventListener('resize', resizeBg);
+resizeBg();
+
+const STARS = Array.from({ length: 68 }, () => ({
+  x: Math.random(),
+  y: Math.random(),
+  ch: ['.', '+', '*', '·'][Math.random() * 4 | 0],
+  sp: 0.28 + Math.random() * 0.75,
+  p: Math.random() * 6.28,
+  gold: Math.random() < 0.55
+}));
+
+function drawBg(ms) {
+  const t = ms / 1000;
+  bgX.clearRect(0, 0, BW, BH);
+  bgX.font = 'bold 12px "Courier New", monospace';
+  bgX.textAlign = 'center';
+  bgX.textBaseline = 'middle';
+  for (const s of STARS) {
+    const px = (s.x * BW + Math.sin(t * 0.35 * s.sp + s.p) * 20 + BW) % BW;
+    const py = (s.y * BH - t * 8 * s.sp + BH * 20) % BH;
+    const a = 0.14 + 0.42 * (0.5 + 0.5 * Math.sin(t * 1.8 * s.sp + s.p));
+    bgX.fillStyle = s.gold ? `rgba(255, 224, 155, ${a})` : `rgba(255, 185, 215, ${a})`;
+    bgX.fillText(s.ch, px, py);
+  }
+  requestAnimationFrame(drawBg);
+}
+requestAnimationFrame(drawBg);
+
+// ================= 2. HIGH-DEF MICRO-ASCII ENVELOPE =================
+const envCanvas = document.getElementById('envCanvas');
+const eX = envCanvas.getContext('2d');
+const envStage = document.getElementById('envStage');
+
+const RAMP = " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
+const COLS = 200, ROWS = 84;
+let EW = 760, EH = 500, EDPR = 1;
+let opening = false, openProg = 0, envHidden = false;
+let staticCache = null;
+let embers = [];
+
+function resizeEnv() {
+  const rect = envCanvas.getBoundingClientRect();
+  EDPR = Math.min(window.devicePixelRatio || 1, 2);
+  EW = rect.width || 760;
+  EH = rect.height || 500;
+  envCanvas.width = Math.round(EW * EDPR);
+  envCanvas.height = Math.round(EH * EDPR);
+  eX.setTransform(EDPR, 0, 0, EDPR, 0, 0);
+  staticCache = null; // re-bake high-def closed envelope
+}
+addEventListener('resize', resizeEnv);
+resizeEnv();
+
+function grain(x, y) {
+  const v = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+// Crisp embossed heart inside wax seal
+function inHeart(nx, ny) {
+  const y = -ny + 0.14;
+  const a = nx * nx + y * y - 0.32;
+  return a * a * a - nx * nx * y * y * y < 0;
+}
+
+// Render the full 200x84 micro-ASCII envelope into any target 2D context
+function renderEnvelopeGrid(ctx, prog) {
+  ctx.clearRect(0, 0, EW, EH);
+
+  const cw = (EW * 0.94) / COLS;
+  const ch = (EH * 0.88) / ROWS;
+  const ox = (EW - COLS * cw) / 2;
+  const oy = (EH - ROWS * ch) / 2;
+
+  // Very small, sharp micro-ASCII font
+  ctx.font = `bold ${Math.max(2.6, cw * 1.44)}px "Courier New", monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  const L = 18, R = COLS - 19;
+  const T = 24, B = ROWS - 9;
+  const cx = (L + R) / 2;
+  const cy = T + (B - T) * 0.53; // flap apex
+
+  const flapEase = prog < 0.30 ? 0 : Math.min(1, (prog - 0.30) / 0.58);
+  const flapFlip = 1 - 2 * (flapEase * flapEase * (3 - 2 * flapEase));
+  const apexY = T + (cy - T) * flapFlip;
+
+  const peek = Math.max(0, (prog - 0.52) / 0.48);
+  const letterTop = T + 2 - peek * 20;
+  const sealFade = Math.max(0, 1 - prog * 2.8);
+
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const px = ox + x * cw;
+      const py = oy + y * ch;
+
+      // Soft ambient drop shadow beneath the envelope
+      if (x >= L + 3 && x <= R + 4 && y > B && y <= B + 5) {
+        const dy = (y - B) / 5.5;
+        const dxEdge = Math.min((x - L) / 10, (R + 4 - x) / 10, 1);
+        const a = 0.45 * (1 - dy) * dxEdge;
+        if (a > 0.04) {
+          ctx.fillStyle = `rgba(0, 0, 0, ${a})`;
+          ctx.fillText('.', px, py);
+        }
+        continue;
+      }
+
+      const inBody = x >= L && x <= R && y >= T && y <= B;
+      const dxNorm = Math.abs(x - cx) / ((R - L) / 2);
+      const flapEdgeY = T + (apexY - T) * (1 - dxNorm);
+      const inFlapClosed = flapFlip >= 0 && x >= L && x <= R && y >= T && y <= flapEdgeY;
+      const inFlapOpen   = flapFlip < 0  && x >= L && x <= R && y <= T && y >= flapEdgeY;
+      const inInnerLetter = peek > 0.02 && x >= L + 10 && x <= R - 10 && y >= letterTop && y < T + 2;
+
+      if (!inBody && !inFlapOpen && !inInnerLetter) continue;
+
+      let lum = 0;
+      let r = 242, g = 216, b = 224;
+      let chOut = null;
+
+      // Linen parchment crosshatch micro-texture
+      const linen = ((x % 3 === 0 ? 0.018 : 0) + (y % 3 === 0 ? 0.018 : 0)) + grain(x, y) * 0.055;
+
+      // 1. Peeking letter paper inside
+      if (inInnerLetter && !inFlapOpen) {
+        lum = 0.80 + linen;
+        r = 255; g = 244; b = 248;
+        if (y > letterTop + 4 && (y % 3 === 0) && x > L + 18 && x < R - 20) {
+          chOut = '-';
+          r = 228; g = 172; b = 192;
+          lum = 0.55;
+        }
+      }
+      // 2. Folded-open top flap
+      else if (inFlapOpen) {
+        const dEdge = Math.abs(y - flapEdgeY);
+        lum = 0.30 + 0.18 * (1 - (T - y) / Math.max(1, T - apexY)) + linen;
+        r = 212; g = 178; b = 192;
+        if (dEdge < 0.85) {
+          lum = 0.72;
+          r = 250; g = 225; b = 235;
+        }
+      }
+      // 3. Main envelope body & closed flap
+      else if (inBody) {
+        const nx = (x - L) / (R - L);
+        const ny = (y - T) / (B - T);
+
+        // Smooth studio directional lighting from top-left
+        const light = 0.64 - 0.20 * nx - 0.14 * ny + linen;
+        const botCrease = B - (B - cy) * (1 - dxNorm * 0.88);
+
+        if (inFlapClosed) {
+          const dEdge = Math.abs(y - flapEdgeY);
+          // Top flap is slightly brighter and catches top light
+          lum = light + 0.14 - 0.09 * ((y - T) / Math.max(1, cy - T));
+          r = 252; g = 226; b = 234;
+          if (dEdge < 0.85) {
+            lum = 0.90;
+            r = 255; g = 240; b = 246;
+          }
+        } else {
+          lum = light;
+          r = 232; g = 198; b = 210;
+
+          // Realistic soft cast shadow right under the closed top flap
+          if (flapFlip > 0 && y > flapEdgeY && y < flapEdgeY + 5.2) {
+            const sf = 1 - (y - flapEdgeY) / 5.2;
+            lum -= 0.30 * sf * sf * flapFlip;
+          }
+
+          // Bottom & side fold creases with subtle bevel highlight
+          const dBot = Math.abs(y - botCrease);
+          if (y > cy - 2 && dBot < 1.1) {
+            lum -= 0.16 * (1 - dBot / 1.1);
+          } else if (y > botCrease) {
+            lum += 0.05;
+          }
+        }
+
+        // Subtle inner gilded hairline border
+        const nearBorder = (x === L + 3 || x === R - 3) && y >= T + 3 && y <= B - 3
+                        || (y === T + 3 || y === B - 3) && x >= L + 3 && x <= R - 3;
+        if (nearBorder && !inFlapClosed) {
+          lum = Math.min(1, lum + 0.18);
+          r = 255; g = 220; b = 195;
+        }
+
+        // Outer crisp paper edge
+        if (x === L || x === R || y === T || y === B) {
+          lum = 0.82;
+          r = 255; g = 235; b = 242;
+        }
+
+        // 4. Sculpted 3D Crimson Wax Seal
+        if (sealFade > 0.02) {
+          const sx = (x - cx) / 12.2;
+          const sy = (y - (cy - 0.5)) / 6.8;
+          const dist = Math.hypot(sx, sy);
+          const ang = Math.atan2(sy, sx);
+          // Organic melted wax edge
+          const rimWave = 1.0 + 0.055 * Math.sin(ang * 7 + 0.6) + 0.03 * Math.cos(ang * 13 - 1.1);
+
+          if (dist < rimWave) {
+            const isOuterRim = dist > rimWave * 0.74;
+            const isInnerRing = dist > rimWave * 0.64 && dist <= rimWave * 0.74;
+            const heart = inHeart(sx * 1.25, sy * 1.25);
+
+            // 3D spherical bevel + specular highlight
+            const bevel = Math.max(0, 0.58 - 0.42 * sx - 0.42 * sy);
+            const spec = Math.exp(-((sx + 0.38) * (sx + 0.38) + (sy + 0.38) * (sy + 0.38)) * 9.5);
+
+            if (heart) {
+              lum = 0.86 + 0.14 * bevel;
+              r = 255; g = 188; b = 202;
+            } else if (isOuterRim) {
+              lum = 0.42 + 0.48 * bevel + 0.25 * spec;
+              r = 225; g = 38; b = 76;
+            } else if (isInnerRing) {
+              lum = 0.26 + 0.20 * bevel;
+              r = 145; g = 14; b = 42;
+            } else {
+              lum = 0.48 + 0.36 * bevel + 0.35 * spec;
+              r = 195; g = 26; b = 60;
+            }
+
+            if (spec > 0.35) {
+              r = Math.min(255, r + Math.round(spec * 90));
+              g = Math.min(255, g + Math.round(spec * 120));
+              b = Math.min(255, b + Math.round(spec * 120));
+            }
+            if (sealFade < 1) {
+              r = Math.round(r * sealFade + 255 * (1 - sealFade));
+              g = Math.round(g * sealFade + 180 * (1 - sealFade));
+              b = Math.round(b * sealFade + 200 * (1 - sealFade));
+            }
+          } else if (dist < rimWave * 1.22) {
+            // Ambient occlusion shadow cast by the wax seal
+            const sf = 1 - (dist - rimWave) / (rimWave * 0.22);
+            lum -= 0.34 * sf * sf * sealFade;
+          }
+        }
+      }
+
+      lum = Math.max(0.05, Math.min(0.99, lum));
+      const glyph = chOut || RAMP[Math.min(RAMP.length - 1, Math.floor(lum * RAMP.length))];
+      const shade = 0.48 + 0.52 * lum;
+      ctx.fillStyle = `rgb(${Math.round(r * shade)}, ${Math.round(g * shade)}, ${Math.round(b * shade)})`;
+      ctx.fillText(glyph, px, py);
+    }
+  }
+}
+
+function bakeClosedEnvelope() {
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(EW * EDPR);
+  cv.height = Math.round(EH * EDPR);
+  const q = cv.getContext('2d');
+  q.setTransform(EDPR, 0, 0, EDPR, 0, 0);
+  renderEnvelopeGrid(q, 0);
+  staticCache = cv;
+}
+
+function drawEnvelope(ms) {
+  if (envHidden) return;
+  const t = ms / 1000;
+
+  if (!opening) {
+    if (!staticCache) bakeClosedEnvelope();
+    eX.clearRect(0, 0, EW, EH);
+    const floatY = Math.sin(t * 1.6) * 4.5;
+    eX.drawImage(staticCache, 0, floatY, EW, EH);
+
+    // Soft breathing rose-gold aura over the wax seal
+    const glowA = 0.10 + 0.08 * Math.sin(t * 2.6);
+    const rg = eX.createRadialGradient(EW * 0.5, EH * 0.57 + floatY, 2, EW * 0.5, EH * 0.57 + floatY, 72);
+    rg.addColorStop(0, `rgba(255, 85, 130, ${glowA})`);
+    rg.addColorStop(1, 'rgba(255, 85, 130, 0)');
+    eX.fillStyle = rg;
+    eX.fillRect(0, 0, EW, EH);
+  } else {
+    openProg = Math.min(1, openProg + 0.032);
+    renderEnvelopeGrid(eX, openProg);
+
+    // Glowing embers rising from the broken wax seal
+    eX.font = 'bold 11px "Courier New", monospace';
+    eX.textAlign = 'center';
+    eX.textBaseline = 'middle';
+    for (let i = embers.length - 1; i >= 0; i--) {
+      const m = embers[i];
+      m.x += m.vx;
+      m.y += m.vy;
+      m.vy -= 0.04;
+      m.life -= 0.025;
+      if (m.life <= 0) { embers.splice(i, 1); continue; }
+      eX.fillStyle = `rgba(255, ${Math.round(130 + 110 * m.life)}, ${Math.round(150 + 80 * m.life)}, ${m.life})`;
+      eX.fillText(m.ch, m.x, m.y);
+    }
+  }
+
+  requestAnimationFrame(drawEnvelope);
+}
+requestAnimationFrame(drawEnvelope);
+
+// ================= 3. HEARTFELT LETTER CONTENT =================
+const PARAGRAPHS = [
+  { cls: 'salutation', text: ' To My Kunjipenn,' },
+  { text: 'I know it’s only been a few days since we started talking, and honestly, it’s crazy how fast we clicked. I’ve never gotten this close to anyone so quickly in my life. The way we both opened up about our past, our traumas, and everything we’ve been carrying—it just felt so natural and safe with you. I really loved what we had, and I never wanted to lose you or the "us" we built.' },
+  { text: 'For the longest time, I felt like I was just sitting alone, missing the person I used to be. But somehow, every time I talked to you, I saw that old, happy version of myself coming back to life, and it made me happier than I can even put into words.' },
+  { text: 'I know you’re carrying your own traumas, difficulties, and confusions right now. I wanted to sit right there with you through the hard days, hold your hand, and help you heal at your own pace until we brought back my pazheya kunjipenn. I can’t go back and change how you were treated in your past, and I hate that you had to go through all of that. All I ever wanted was to make sure my kunjipenn was treated with all the love, care, and happiness she deserves, and to keep that beautiful smile on her face always.' },
+  { text: 'After what we just talked about, I know we might never talk again, or that we may not have any contact from here on. It makes me so sad knowing we won\'t be the "us" we were, and honestly, I already feel so empty without talking to you. I really hope we find our way back to each other soon, because it’s so hard to imagine just going on without you.' },
+  { text: 'No matter what happens, please just remember that everything I did for you came straight from my heart. Even if nothing comes of this, I will cherish what we had for the rest of my life, and I’ll never forget how we were together. I’m here for you and I’ll wait for you—but above all, I respect you. If you truly want to end this and move on like nothing ever happened, I will respect your decision and do it, even though it’s going to be so hard for me.' },
+  { cls: 'signoff', text: '— Always yours, Aluuu' }
+];
+
+const HIGHLIGHT_WORDS = new Set(['kunjipenn,', 'kunjipenn', 'kunjipenn.', 'pazheya', '"us"', 'safe', 'smile', 'cherish', 'respect']);
+const ASCII_POOL = '.:-=+*#%@';
+
+const letterWrap = document.getElementById('letterWrap');
+const content = document.getElementById('content');
+const skipBtn = document.getElementById('skipBtn');
+const replayBtn = document.getElementById('replayBtn');
+
+let timer = null;
+let activeIntervals = [];
+
+function clearAllTimers() {
+  clearTimeout(timer);
+  activeIntervals.forEach(id => clearInterval(id));
+  activeIntervals = [];
+}
+
+function decodeWord(span, finalWord, isGlow) {
+  span.classList.add('decoding');
+  const len = finalWord.length;
+  let step = 0;
+  const totalSteps = Math.min(7, Math.max(4, len));
+
+  const iv = setInterval(() => {
+    step++;
+    const resolved = Math.floor((step / totalSteps) * len);
+    let out = '';
+    for (let i = 0; i < len; i++) {
+      out += i < resolved ? finalWord[i] : ASCII_POOL[(Math.random() * ASCII_POOL.length) | 0];
+    }
+    span.textContent = out;
+
+    if (step >= totalSteps) {
+      clearInterval(iv);
+      span.textContent = finalWord;
+      span.classList.remove('decoding');
+      if (isGlow) span.classList.add('glow');
+    }
+  }, 38);
+
+  activeIntervals.push(iv);
+}
+
+function startAsciiReveal() {
+  clearAllTimers();
+  content.innerHTML = '';
+  skipBtn.style.display = 'inline-block';
+
+  const cursor = document.createElement('span');
+  cursor.className = 'cursor';
+  cursor.textContent = '_';
+
+  const queue = [];
+  PARAGRAPHS.forEach((item, pIdx) => {
+    const pEl = document.createElement('p');
+    if (item.cls) pEl.className = item.cls;
+    content.appendChild(pEl);
+
+    const words = item.text.split(' ');
+    words.forEach((word, wIdx) => {
+      let delay = 110;
+      if (word.endsWith(',') || word.endsWith('—')) delay = 220;
+      else if (word.endsWith('.') || word.endsWith(':')) delay = 360;
+      if (wIdx === words.length - 1 && pIdx < PARAGRAPHS.length - 1) delay = 520;
+      queue.push({ pEl, word, delay });
+    });
+  });
+
+  let idx = 0;
+  function nextWord() {
+    if (idx >= queue.length) {
+      skipBtn.style.display = 'none';
+      return;
+    }
+    const { pEl, word, delay } = queue[idx++];
+    const span = document.createElement('span');
+    span.className = 'w';
+    const isGlow = HIGHLIGHT_WORDS.has(word.toLowerCase());
+
+    pEl.appendChild(span);
+    pEl.appendChild(document.createTextNode(' '));
+    pEl.appendChild(cursor);
+
+    decodeWord(span, word, isGlow);
+
+    if (idx % 6 === 0) {
+      cursor.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    timer = setTimeout(nextWord, delay);
+  }
+  nextWord();
+}
+
+function showAllInstant() {
+  clearAllTimers();
+  content.innerHTML = '';
+  skipBtn.style.display = 'none';
+  PARAGRAPHS.forEach(item => {
+    const pEl = document.createElement('p');
+    if (item.cls) pEl.className = item.cls;
+    item.text.split(' ').forEach(word => {
+      const span = document.createElement('span');
+      span.className = 'w' + (HIGHLIGHT_WORDS.has(word.toLowerCase()) ? ' glow' : '');
+      span.textContent = word;
+      pEl.appendChild(span);
+      pEl.appendChild(document.createTextNode(' '));
+    });
+    content.appendChild(pEl);
+  });
+}
+
+function triggerOpen() {
+  if (opening) return;
+  opening = true;
+  for (let i = 0; i < 42; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const sp = 0.9 + Math.random() * 2.8;
+    embers.push({
+      x: EW / 2 + (Math.random() - 0.5) * 36,
+      y: EH * 0.57 + (Math.random() - 0.5) * 22,
+      vx: Math.cos(ang) * sp,
+      vy: Math.sin(ang) * sp - 1.3,
+      ch: ['*', '+', '.', '·'][Math.random() * 4 | 0],
+      life: 0.7 + Math.random() * 0.5
+    });
+  }
+  setTimeout(() => {
+    envStage.classList.add('hide');
+    letterWrap.classList.add('show');
+    setTimeout(() => {
+      envHidden = true;
+      startAsciiReveal();
+    }, 350);
+  }, 950);
+}
+
+envCanvas.addEventListener('click', triggerOpen);
+envCanvas.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); triggerOpen(); }
+});
+skipBtn.addEventListener('click', showAllInstant);
+replayBtn.addEventListener('click', startAsciiReveal);
+</script>
+</body>
+</html>
